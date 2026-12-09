@@ -23,7 +23,7 @@ const CategorySchema = z.object({
 const BrandSchema = z.object({
   names: z.object({
     primary: z.string().nullable().optional(),
-    common: z.record(z.string()).nullable().optional(),
+    common: z.record(z.string(), z.string()).nullable().optional(),
     rules: z.array(z.object({
       variant: z.string(),
       value: z.string()
@@ -262,7 +262,7 @@ class OvertureClient {
         return validatedData
       } catch (validationError) {
         if (validationError instanceof z.ZodError) {
-          console.warn('API response validation failed:', validationError.errors)
+          console.warn('API response validation failed:', validationError.issues)
           // For Zod errors, try to return the raw data anyway for better UX
           // This allows the app to continue working even with minor validation issues
           console.warn('Attempting to use raw response data despite validation errors')
