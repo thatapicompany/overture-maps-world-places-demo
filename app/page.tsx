@@ -17,7 +17,11 @@ export default function Home() {
   const [categories, setCategories] = useState<Category[]>([])
   const [brands, setBrands] = useState<Brand[]>([])
   const [selectedCategories, setSelectedCategories] = useState<string[]>(['pharmacy'])
-  const [selectedBrand, setSelectedBrand] = useState<string | null>('Walgreens')
+  // No brand to start with: a brand left over from the example silently empties
+  // every later search in other categories and places (OTH-377).
+  const [selectedBrand, setSelectedBrand] = useState<string | null>(null)
+  // Set when the last search had a brand filter on and found nothing, so we can say why
+  const [emptyBrand, setEmptyBrand] = useState<string | null>(null)
   // Search by name (name_prefix). When set, it replaces the category and brand filters.
   const [nameQuery, setNameQuery] = useState('')
   const [places, setPlaces] = useState<Place[] | null>(null)
@@ -125,7 +129,7 @@ export default function Home() {
 
   // Initial places search after categories and brands are loaded
   useEffect(() => {
-    if (isInitialLoad && categories.length > 0 && brands.length > 0 && isMapReady && apiKey) {
+    if (isInitialLoad && categories.length > 0 && isMapReady && apiKey) {
       const timeoutId = setTimeout(() => {
         handleShowPlaces()
         setIsInitialLoad(false)
@@ -133,7 +137,7 @@ export default function Home() {
       
       return () => clearTimeout(timeoutId)
     }
-  }, [categories, brands, isInitialLoad, isMapReady, apiKey])
+  }, [categories, isInitialLoad, isMapReady, apiKey])
 
   const loadInitialData = async () => {
     try {
@@ -192,7 +196,10 @@ export default function Home() {
     }
   }
 
-  const handleShowPlaces = async ({ fitToResults = false }: { fitToResults?: boolean } = {}) => {
+  const handleShowPlaces = async ({
+    fitToResults = false,
+    brand = selectedBrand,
+  }: { fitToResults?: boolean; brand?: string | null } = {}) => {
     if (!mapRef.current) return
 
     try {
@@ -209,13 +216,14 @@ export default function Home() {
         limit,
         name_prefix: byName ? name : undefined,
         categories: !byName && selectedCategories?.length > 0 ? selectedCategories.join(',') : undefined,
-        brand_name: !byName ? selectedBrand || undefined : undefined,
+        brand_name: !byName ? brand || undefined : undefined,
         // Opt in to Wikidata-sourced brand details (logo, website, industry)
         enrichment_fields: 'brand'
       })
 
       setPlaces(placesData)
       setPlaceCount(placesData.length)
+      setEmptyBrand(!byName && brand && placesData.length === 0 ? brand : null)
       // Only when the user asked for this search: zoom so every pin is in view
       if (fitToResults && mapRef.current) {
         fitMapToPlaces(mapRef.current, placesData)
@@ -355,6 +363,9 @@ export default function Home() {
 
   const handleCategoriesChange = (newCategories: string[]) => {
     setSelectedCategories(newCategories)
+    // The brand list follows the categories, so a brand picked for the old ones
+    // would only hide the new results
+    if (selectedBrand) handleBrandChange(null)
     // Save to localStorage
     try {
       localStorage.setItem(STORAGE_KEYS.SELECTED_CATEGORIES, JSON.stringify(newCategories))
@@ -365,6 +376,7 @@ export default function Home() {
 
   const handleBrandChange = (newBrand: string | null) => {
     setSelectedBrand(newBrand)
+    setEmptyBrand(null)
     // Save to localStorage
     try {
       localStorage.setItem(STORAGE_KEYS.SELECTED_BRAND, newBrand || '')
@@ -386,6 +398,26 @@ export default function Home() {
           >
             <span className="sr-only">Dismiss</span>
             ×
+          </button>
+        </div>
+      )}
+
+      {/* Nothing found with a brand filter on: say so, and offer to drop it */}
+      {emptyBrand && !isLoading && (
+        <div role="status" className="bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 flex flex-wrap items-center gap-3">
+          <span>
+            No places here match the brand <strong>{emptyBrand}</strong>
+            {selectedCategories?.length > 0 ? ' in the selected categories' : ''}.
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              handleBrandChange(null)
+              handleShowPlaces({ brand: null })
+            }}
+            className="underline font-medium"
+          >
+            Clear the brand filter
           </button>
         </div>
       )}
