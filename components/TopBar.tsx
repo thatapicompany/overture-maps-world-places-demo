@@ -110,6 +110,11 @@ export default function TopBar({
     label: `${brand.names?.primary || "none"} (${brand?.counts?.places} places)`,
     logoUrl: brand.ext_logo_url ? `${brand.ext_logo_url}?width=40` : undefined
   }))
+  // Keep a chosen brand visible even when it has no places in this area or these
+  // categories; otherwise the box shows its placeholder while the filter stays on
+  if (selectedBrand && !brandOptions.some(o => o.value === selectedBrand)) {
+    brandOptions.unshift({ value: selectedBrand, label: `${selectedBrand} (none here)` })
+  }
 
   // Handle API key changes with debouncing
   useEffect(() => {
